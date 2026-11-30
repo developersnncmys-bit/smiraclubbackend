@@ -94,10 +94,14 @@ async function resourceOld() {
     .lean();
   let n = 0;
   for (const l of leads) {
-    if ((l.activities || []).some((a) => /^Source: /.test(a.text || ''))) continue; // already looked at
-    const c = await Conversation.findOne({ lead: l._id }).select('name phone origin messages.from messages.text').lean();
+    // Already looked at — unless it was "wrote directly", which may turn out
+    // to be a reply to a WhatsApp campaign.
+    const notes = (l.activities || []).filter((a) => /^Source: /.test(a.text || ''));
+    if (notes.some((a) => !/Wrote to the number directly/.test(a.text))) continue;
+    const c = await Conversation.findOne({ lead: l._id }).select('name phone origin messages.from messages.text messages.templateName').lean();
     if (!c) continue;
     const origin = leadSource.forConversation(c);
+    if (notes.length && origin.source === 'WhatsApp') continue; // still direct: nothing new to say
     const f = fieldsFor(origin, c);
     const set = { source: origin.source };
     if (origin.campaign && !l.campaign) set.campaign = origin.campaign;

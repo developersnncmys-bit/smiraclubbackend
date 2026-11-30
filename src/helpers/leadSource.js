@@ -122,10 +122,33 @@ function fromText(text) {
 }
 
 /** The source for a chat: the ad details it carries, else its first message. */
+/**
+ * Messages the CRM sends on its own (welcome, bookings, membership…). A reply
+ * after one of these is not a reply to a campaign.
+ */
+const OWN = /^(welcome_enquiry|booking_|membership_|payment_received|gift_claim_update|support_ticket_update|followup_|complete_your_profile|check_in|check_out|post_checkout_thankyou|holiday_experience_feedback|birthday_wishes|anniversary_wishes|smira_test_template)/;
+
+/** The WhatsApp campaign (a broadcast template) they were replying to, if any. */
+function campaignBefore(conversation) {
+  const msgs = conversation?.messages || [];
+  const firstIn = msgs.findIndex((m) => m.from === 'them');
+  if (firstIn <= 0) return null;
+  const sent = msgs.slice(0, firstIn).reverse().find((m) => m.from !== 'them' && m.templateName && !OWN.test(m.templateName));
+  if (!sent) return null;
+  return {
+    source: 'Campaign',
+    campaign: clip(`WhatsApp campaign: ${String(sent.templateName).replace(/_/g, ' ')}`),
+    how: `Replied to the WhatsApp campaign "${sent.templateName}"`,
+  };
+}
+
 function forConversation(conversation) {
   const o = conversation?.origin;
-  if (o?.source) return { ...o, fields: fromText(firstText(conversation)).fields };
-  return fromText(firstText(conversation));
+  const fromFirst = fromText(firstText(conversation));
+  if (o?.source) return { ...o, fields: fromFirst.fields };
+  // Nothing in their message says where they came from: were they replying to a campaign?
+  if (fromFirst.source === 'WhatsApp') return campaignBefore(conversation) || fromFirst;
+  return fromFirst;
 }
 const firstText = (c) => (c?.messages || []).find((m) => m.from === 'them')?.text || '';
 
