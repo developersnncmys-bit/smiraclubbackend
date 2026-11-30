@@ -212,19 +212,11 @@ exports.moveStage = catchAsync(async (req, res) => {
 exports.addActivity = catchAsync(async (req, res) => {
   const { kind = 'note', text } = req.body;
   if (!text) throw ApiError.badRequest('Say what happened');
-  // A call can carry how long it lasted and how it went.
-  const seconds = Number(req.body.seconds);
-  const call = kind === 'call'
-    ? {
-        ...(Number.isFinite(seconds) && seconds >= 0 ? { seconds: Math.min(Math.round(seconds), 6 * 3600) } : {}),
-        ...(req.body.outcome ? { outcome: String(req.body.outcome).slice(0, 40) } : {}),
-      }
-    : {};
 
   const lead = await Lead.findOneAndUpdate(
     { _id: req.params.id, ...(await leadScope(req)) },
     {
-      $push: { activities: { kind, text, by: req.user._id, byName: req.user.name, ...call } },
+      $push: { activities: { kind, text, by: req.user._id, byName: req.user.name } },
       lastContactAt: new Date(),
     },
     { new: true }
