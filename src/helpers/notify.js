@@ -134,22 +134,23 @@ async function membershipActivated(m) {
       },
       { name: m.name }
     );
-  let full = null;
-  try {
-    full = await templateNamed('membership_activated_invoice');
-  } catch {
-    full = null;
+  const inv = require('./membershipInvoice');
+  // Newest wording first: with the invoice link (v2), then without it.
+  let name = null;
+  for (const n of ['membership_activated_invoice_v2', 'membership_activated_invoice']) {
+    try {
+      // eslint-disable-next-line no-await-in-loop
+      if (await templateNamed(n)) { name = n; break; }
+    } catch {
+      /* try the next */
+    }
   }
-  if (!full) return short();
+  if (!name) return short();
 
-  const Invoice = require('../models/Invoice');
-  const inv = await Invoice.findOne({ membership: m._id }).sort({ createdAt: -1 }).select('code issuedOn baseAmount discount paid amount').lean().catch(() => null);
-  const amount = Number(inv?.baseAmount || m.amount || 0);
-  const discount = Number(inv?.discount ?? m.discount ?? 0);
-  const paid = Number(inv?.paid || m.paid || inv?.amount || Math.max(0, amount - discount));
+  const d = await inv.detailsFor(m);
   const activated = m.activation?.activatedOn || m.startedOn || new Date();
   return send(
-    'membership_activated_invoice',
+    name,
     m.phone,
     {
       customer_name: String(m.name || '').trim() || 'Member',
@@ -157,11 +158,12 @@ async function membershipActivated(m) {
       membership_id: m.memberId || m.code,
       activation_date: day(activated),
       expiry_date: day(m.expiresOn),
-      invoice_number: inv?.code || m.paymentRef || m.code,
-      invoice_date: day(inv?.issuedOn || m.receivedOn || activated),
-      membership_amount: rupees(amount),
-      discount_amount: rupees(discount),
-      amount_paid: rupees(paid),
+      invoice_number: d.number,
+      invoice_date: day(d.date),
+      membership_amount: rupees(d.amount),
+      discount_amount: rupees(d.discount),
+      amount_paid: rupees(d.paid),
+      invoice_link: inv.linkFor(m),
     },
     { name: m.name }
   );
