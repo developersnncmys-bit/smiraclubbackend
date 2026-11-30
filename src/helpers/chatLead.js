@@ -83,6 +83,12 @@ async function ensureLead(conversation) {
 async function resourceOld() {
   const Lead = require('../models/Lead');
   const Conversation = require('../models/Conversation');
+  // Ad-form leads first filed as Website are Facebook Ads (AdsEra counts them as WhatsApp ad leads).
+  const moved = await Lead.updateMany(
+    { source: 'Website', 'activities.byName': 'WhatsApp', 'activities.text': /\(Enquiry form response #/ },
+    { $set: { source: 'Facebook Ads' } }
+  );
+  if (moved.modifiedCount) console.log(`WhatsApp ad-form leads: ${moved.modifiedCount} moved to Facebook Ads`);
   const leads = await Lead.find({ source: 'WhatsApp', 'activities.byName': 'WhatsApp', 'activities.text': /^Came in on WhatsApp/ })
     .select('_id name email pax travelDate trip campaign activities.text')
     .lean();

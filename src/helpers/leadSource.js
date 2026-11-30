@@ -8,7 +8,7 @@
  *     them on the first message) — passed on by the AdsEra webhook.
  *  2. A Ref code typed into the message by a link we made, e.g. "(Ref: WEB)"
  *     from the website button or "Ref: QR-EXPO" on a poster.
- *  3. A filled-in enquiry form sent as a message ("*Free stay pay for food*
+ *  3. The WhatsApp form a Meta ad opens, sent back as a message ("*Free stay pay for food*
  *     *Response* #10548 …") — its title is the campaign, its answers fill
  *     the lead.
  *  4. Meta's standard ad greeting ("Can I get more info on this?").
@@ -105,9 +105,11 @@ function fromText(text) {
   const form = /^\s*\*([^*\n]{3,80})\*\s*\n\s*\*Response\*\s*#?\s*(\d+)/i.exec(t);
   if (form) {
     return {
-      source: 'Website',
+      // The form a Click-to-WhatsApp ad opens (an AdsEra WhatsApp flow):
+      // AdsEra counts these as its WhatsApp ad leads.
+      source: 'Facebook Ads',
       campaign: clip(form[1]),
-      how: `Enquiry form response #${form[2]}`,
+      how: `WhatsApp ad form response #${form[2]}`,
       fields: leadFieldsFrom(formFields(t)),
     };
   }
@@ -127,4 +129,23 @@ function forConversation(conversation) {
 }
 const firstText = (c) => (c?.messages || []).find((m) => m.from === 'them')?.text || '';
 
-module.exports = { referralOf, fromText, forConversation, firstText };
+/**
+ * The campaign an ad belongs to, by the ad's id, from Meta — when the server
+ * has a token that may read the ads (META_PAGE_TOKEN with ads_read).
+ * Resolves to '' when it cannot tell.
+ */
+async function campaignOfAd(adId) {
+  const token = String(process.env.META_PAGE_TOKEN || '').trim();
+  if (!token || !/^\d{6,}$/.test(String(adId || ''))) return '';
+  try {
+    const res = await fetch(`https://graph.facebook.com/v21.0/${adId}?fields=name,campaign{name}&access_token=${encodeURIComponent(token)}`, {
+      signal: AbortSignal.timeout(10000),
+    });
+    const j = await res.json();
+    return clip(j.campaign?.name || j.name || '');
+  } catch {
+    return '';
+  }
+}
+
+module.exports = { referralOf, fromText, forConversation, firstText, campaignOfAd };

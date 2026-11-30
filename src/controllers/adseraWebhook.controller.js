@@ -54,7 +54,11 @@ async function inbound(d) {
 
   // Came from a Facebook or Instagram ad? Meta puts the ad on the first message.
   const ref = require('../helpers/leadSource').referralOf(d);
-  if (ref && !conversation.origin?.source) conversation.origin = ref;
+  if (ref && !conversation.origin?.source) {
+    // The ad's own campaign name, when Meta will tell us.
+    const campaign = await require('../helpers/leadSource').campaignOfAd(ref.adId);
+    conversation.origin = campaign ? { ...ref, campaign, how: `Meta ad · ${ref.campaign}` } : ref;
+  }
 
   const at = d.timestamp ? new Date(d.timestamp) : new Date();
   conversation.messages.push({ from: 'them', text: textOf(d).slice(0, 4096), at, waId: d.messageId });

@@ -108,3 +108,29 @@ exports.followupSave = catchAsync(async (req, res) => {
   await record(req, 'update', 'Setting', undefined, `6-day follow-up ${config.enabled ? 'on' : 'off'}`);
   res.json({ success: true, data: { config, counts: await drip.counts() } });
 });
+
+/**
+ * The last WhatsApp deliveries from AdsEra, short — to see whether Meta's
+ * ad details (the referral) come with them, so a Click-to-WhatsApp ad can
+ * be traced to its campaign.
+ */
+exports.webhookSamples = catchAsync(async (req, res) => {
+  const Setting = require('../models/Setting');
+  const { referralOf } = require('../helpers/leadSource');
+  const row = await Setting.findOne({ key: 'adseraWebhookSamples' }).lean();
+  const list = (Array.isArray(row?.value) ? row.value : []).slice().reverse().map((s) => {
+    const d = s.body?.data || {};
+    const ten = String(d.contact || d.phone || '').replace(/\D/g, '').slice(-10);
+    const ref = referralOf(d);
+    return {
+      at: s.at,
+      event: s.body?.event || '',
+      from: ten ? `xxxxxx${ten.slice(-4)}` : '',
+      text: String(d.text?.body || d.preview || '').slice(0, 120),
+      adDetails: Boolean(ref),
+      ad: ref ? { source: ref.source, headline: ref.campaign, adId: ref.adId } : null,
+      fields: Object.keys(d).slice(0, 30),
+    };
+  });
+  res.json({ success: true, data: list });
+});
