@@ -10,6 +10,9 @@ const activitySchema = new mongoose.Schema(
     by: { type: mongoose.Schema.Types.ObjectId, ref: 'User' },
     byName: String,
     at: { type: Date, default: Date.now },
+    /** A call: how long it lasted, in seconds, and how it went. */
+    seconds: { type: Number, min: 0 },
+    outcome: { type: String, trim: true, maxlength: 40 },
   },
   { _id: false }
 );
