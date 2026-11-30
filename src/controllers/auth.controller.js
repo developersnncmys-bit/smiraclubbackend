@@ -14,7 +14,8 @@ const sign = (user) =>
   });
 
 /** What the panel needs about whoever is signed in. */
-const shape = (user) => ({
+const shape = (u) => shapeOf(require('../helpers/customAccess').apply(u));
+const shapeOf = (user) => ({
   id: user._id,
   code: user.code,
   name: user.name,
@@ -33,7 +34,9 @@ const shape = (user) => ({
     permissions: user.role.permissions,
     approvals: user.role.approvals,
     superAdmin: user.role.superAdmin,
+    access: require('../helpers/customAccess').toObj(user.role.access),
   },
+  customAccess: Boolean(user.custom?.on),
 });
 
 /**

@@ -27,6 +27,18 @@ const userSchema = new mongoose.Schema(
 
     // -- Where they sit --------------------------------------------------
     role: { type: mongoose.Schema.Types.ObjectId, ref: 'Role', required: true },
+    /**
+     * This person's own permissions, instead of their role's, when `on`
+     * (helpers/customAccess.js). The role stays as their title and fallback.
+     */
+    custom: {
+      on: { type: Boolean, default: false },
+      access: { type: Map, of: [String], default: undefined },
+      permissions: [String],
+      scope: { type: String, enum: ['own', 'team', 'branch', 'all', null] },
+      approvals: [String],
+      dashboard: String,
+    },
     designation: String,
     /** Where they work, set in Add user: check-in offers only this. Empty = any. */
     workMode: { type: String, enum: ['Office', 'Work from home', 'Field', null] },

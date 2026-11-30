@@ -20,6 +20,8 @@ const protect = catchAsync(async (req, res, next) => {
   const user = await User.findById(payload.sub).populate('role');
   if (!user) throw ApiError.unauthorized('That account no longer exists');
   if (user.status !== 'Active') throw ApiError.forbidden('That account has been disabled');
+  // Their own permissions, where the desk has customised them.
+  require('../helpers/customAccess').apply(user);
   if (user.passwordChangedAfter(payload.iat)) {
     throw ApiError.unauthorized('The password changed — sign in again');
   }
