@@ -698,11 +698,13 @@ exports.membership = catchAsync(async (req, res) => {
     : null;
   const off = couponCheck?.valid ? Math.min(Number(couponCheck.off || 0), gross) : 0;
   const amount = matched && gross > 0 ? Math.max(0, Math.round(gross - off)) : quoted;
+  // Paying online carries a 2.36% processing fee, on top of the price.
+  const processingFee = require('../helpers/paymentFee').feeFor(amount);
 
   const lines = [
     `Bought on the website — ${wanted} membership`,
     plan.name.toLowerCase().startsWith(first) ? '' : `The desk has no ${wanted} plan yet — put on ${plan.name}, check with the member`,
-    `Quoted on the website: ₹${amount.toLocaleString('en-IN')} incl. taxes — paid online through Razorpay`,
+    `Quoted on the website: ₹${amount.toLocaleString('en-IN')} incl. taxes + ₹${processingFee.toLocaleString('en-IN')} payment processing fee — paid online through Razorpay`,
     quoted !== amount ? `The page showed ₹${quoted.toLocaleString('en-IN')}; charged at the plan's price instead` : '',
     list(b.gifts).length ? `Welcome gift: ${list(b.gifts).join(', ')}` : '',
     list(b.privileges).length ? `Privileges: ${list(b.privileges).join(', ')}` : '',
@@ -733,6 +735,7 @@ exports.membership = catchAsync(async (req, res) => {
   }).sort({ receivedOn: -1 });
   if (again) {
     again.amount = amount;
+    again.processingFee = processingFee;
     again.privileges = list(b.privileges);
     again.gifts = list(b.gifts);
     again.sharing = Boolean(b.sharing);
@@ -764,6 +767,7 @@ exports.membership = catchAsync(async (req, res) => {
     receivedOn: new Date(),
     expiresOn: expires,
     amount,
+    processingFee,
     paid: 0,
     status: 'New',
     expert: owner,

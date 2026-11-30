@@ -130,7 +130,8 @@ exports.order = catchAsync(async (req, res) => {
   if (!membership) throw ApiError.notFound('We could not find that membership — please try again');
   if (membership.status === 'Active') return res.json({ success: true, data: { paid: true, ...result(membership) } });
 
-  const due = Math.max(0, Number(membership.amount || 0) - Number(membership.paid || 0));
+  // The price plus the online processing fee, less anything already paid.
+  const due = Math.max(0, Number(membership.amount || 0) + Number(membership.processingFee || 0) - Number(membership.paid || 0));
   if (due < 1) throw ApiError.badRequest('Nothing is due on this membership');
 
   const order = await rzp.createOrder({

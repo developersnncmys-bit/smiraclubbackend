@@ -38,7 +38,8 @@ async function detailsFor(m) {
   const amount = Number(inv?.baseAmount || m.amount || 0);
   const discount = Number(inv?.discount ?? m.discount ?? 0);
   const tax = Number(inv?.tax ?? m.tax ?? 0);
-  const paid = Number(inv?.paid || m.paid || inv?.amount || Math.max(0, amount - discount + tax));
+  const fee = Number(m.processingFee || 0);
+  const paid = Number(inv?.paid || m.paid || inv?.amount || Math.max(0, amount - discount + tax + fee));
   const issued = inv?.issuedOn || m.activation?.activatedOn || m.startedOn || m.receivedOn || m.createdAt || new Date();
   const year = new Date(issued).getFullYear();
   return {
@@ -47,6 +48,7 @@ async function detailsFor(m) {
     amount,
     discount,
     tax,
+    fee,
     paid,
   };
 }
@@ -111,6 +113,7 @@ function page(m, d) {
     ${row(`Smira Club ${m.planName || ''} Membership fee`, rupees(d.amount))}
     ${d.discount ? row('Discount', `− ${rupees(d.discount)}`) : ''}
     ${d.tax ? row('Taxes', rupees(d.tax)) : ''}
+    ${d.fee ? row('Payment processing fee (2.36%)', rupees(d.fee)) : ''}
     ${row(d.tax ? 'Total paid' : 'Total paid (taxes included)', rupees(d.paid), true)}
   </table>
   <span class="paid">✓ PAID${m.paidVia ? ` · ${esc(m.paidVia)}` : ''}${m.paymentRef || m.razorpayPaymentId ? ` · Ref ${esc(m.paymentRef || m.razorpayPaymentId)}` : ''}</span>

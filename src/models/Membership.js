@@ -51,6 +51,8 @@ const membershipSchema = new mongoose.Schema(
     expiresOn: { type: Date, index: true },
 
     amount: { type: Number, default: 0 },
+    /** The online payment processing fee charged on top (2.36%), not part of the membership price. */
+    processingFee: { type: Number, default: 0 },
     discount: { type: Number, default: 0 },
     tax: { type: Number, default: 0 },
     paid: { type: Number, default: 0 },
