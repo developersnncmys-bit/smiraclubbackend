@@ -17,7 +17,27 @@ const Referral = require('../models/Referral');
 const ApiError = require('../helpers/ApiError');
 const catchAsync = require('../helpers/catchAsync');
 const { sellingRate, memberRate } = require('../helpers/money');
-const { couponFor, redeemCoupon } = require('../helpers/coupons');
+const { couponFor, redeemCoupon, tenDigits: couponDigits } = require('../helpers/coupons');
+
+/**
+ * The signed-in member's number, if the request carries a member sign-in.
+ *
+ * A coupon Sales gave to one customer is checked against the number they
+ * proved with a one-time code — not a number typed into a form, which
+ * anybody could type. No sign-in, or a bad one, is simply no number.
+ */
+async function signedInPhone(req) {
+  const header = req.headers.authorization || '';
+  if (!header.startsWith('Bearer ')) return '';
+  try {
+    const payload = require('jsonwebtoken').verify(header.slice(7), process.env.JWT_SECRET);
+    if (payload.kind !== 'member') return '';
+    const member = await Customer.findById(payload.sub).select('phone').lean();
+    return member ? couponDigits(member.phone) : '';
+  } catch {
+    return '';
+  }
+}
 
 /**
  * Who picks up what the website sends.
@@ -694,7 +714,12 @@ exports.membership = catchAsync(async (req, res) => {
 
   const couponCode = text(b.coupon, 30).toUpperCase();
   const couponCheck = couponCode
-    ? await couponFor(couponCode, { spend: matched ? gross : quoted, use: 'Membership', plan: plan?.code || '' })
+    ? await couponFor(couponCode, {
+        spend: matched ? gross : quoted,
+        use: 'Membership',
+        plan: plan?.code || '',
+        phone: await signedInPhone(req),
+      })
     : null;
   const off = couponCheck?.valid ? Math.min(Number(couponCheck.off || 0), gross) : 0;
   const amount = matched && gross > 0 ? Math.max(0, Math.round(gross - off)) : quoted;
@@ -888,7 +913,7 @@ exports.checkCoupon = catchAsync(async (req, res) => {
   const spend = Math.min(Math.max(Number(req.query.spend) || 0, 0), 5000000);
   const use = ['Membership', 'Booking'].includes(req.query.for) ? req.query.for : '';
   const plan = String(req.query.plan || '').slice(0, 40);
-  const c = await couponFor(req.params.code, { spend, use, plan });
+  const c = await couponFor(req.params.code, { spend, use, plan, phone: await signedInPhone(req) });
 
   res.set('Cache-Control', 'no-store');
   res.json({
@@ -1826,6 +1851,8 @@ exports.liveOffers = catchAsync(async (req, res) => {
   // Whole days in India — see helpers/offerDays.js.
   const offers = await Offer.find({
     status: 'Live',
+    // Coupons Sales gives to particular customers are never listed for everyone.
+    audience: { $ne: 'Given' },
     ...require('../helpers/offerDays').inDatesQuery(now),
   })
     .sort({ endsOn: 1, createdAt: -1 })
@@ -1834,22 +1861,52 @@ exports.liveOffers = catchAsync(async (req, res) => {
   res.json({
     success: true,
     count: offers.length,
-    data: offers.map((o) => ({
-      id: o.code || String(o._id),
-      name: o.name,
-      coupon: o.couponCode || '',
-      description: o.description || '',
-      kind: o.kind,
-      value: o.value,
-      maxDiscount: o.maxDiscount,
-      minSpend: o.minSpend,
-      appliesTo: o.appliesTo || [],
-      // The membership plans it is for (plan codes); empty = every plan.
-      plans: o.plans || [],
-      endsOn: o.endsOn || null,
-    })),
+    data: offers.map(offerForWebsite),
   });
 });
+
+/**
+ * The coupons Sales gave this member, from the lead's page.
+ *
+ * Only running ones, inside their dates — the same rules as the public
+ * list — and only those given to the number they signed in with.
+ */
+exports.memberOffers = catchAsync(async (req, res) => {
+  const ten = couponDigits(req.member.phone);
+  const offers = ten
+    ? await Offer.find({
+        status: 'Live',
+        audience: 'Given',
+        'givenTo.phone': ten,
+        ...require('../helpers/offerDays').inDatesQuery(new Date()),
+      })
+        .sort({ endsOn: 1, createdAt: -1 })
+        .lean()
+    : [];
+
+  res.set('Cache-Control', 'no-store');
+  res.json({ success: true, count: offers.length, data: offers.map(offerForWebsite) });
+});
+
+/** One offer as the website shows it — never who else it was given to. */
+function offerForWebsite(o) {
+  return {
+    id: o.code || String(o._id),
+    name: o.name,
+    coupon: o.couponCode || '',
+    description: o.description || '',
+    kind: o.kind,
+    value: o.value,
+    maxDiscount: o.maxDiscount,
+    minSpend: o.minSpend,
+    appliesTo: o.appliesTo || [],
+    // The membership plans it is for (plan codes); empty = every plan.
+    plans: o.plans || [],
+    endsOn: o.endsOn || null,
+    // Given to this member by Sales, rather than open to everyone.
+    personal: o.audience === 'Given',
+  };
+}
 
 /**
  * Flash offers: the short ones a partner has put on their own listing.

@@ -26,6 +26,10 @@ router.patch('/:id/stage', can('CRM', 'edit'), validate({ status: 'required' }),
 router.post('/:id/activity', can('CRM', 'edit'), validate({ text: 'required' }), c.addActivity);
 router.patch('/:id/assign', can('CRM', 'assign'), c.assign);
 router.post('/:id/convert', can('CRM', 'edit'), c.convert);
+// Coupons Sales gives this lead (shown to them only on the website).
+router.get('/:id/coupons', can('CRM', 'view'), c.coupons);
+router.post('/:id/coupons', can('CRM', 'edit'), c.giveCoupon);
+router.delete('/:id/coupons/:offer', can('CRM', 'edit'), c.takeBackCoupon);
 
 router
   .route('/:id')

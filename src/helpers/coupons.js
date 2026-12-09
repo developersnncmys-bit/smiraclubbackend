@@ -26,7 +26,16 @@ const rupees = (n) => `₹${Math.round(n).toLocaleString('en-IN')}`;
  * worth showing someone, not an error. A flash offer is skipped: that is a
  * partner cutting their own rate on one listing, not a code to type.
  */
-async function couponFor(rawCode, { spend = 0, use = '', plan = '' } = {}) {
+/** Ten digits, however the number was written. */
+const tenDigits = (v) => String(v || '').replace(/\D/g, '').slice(-10);
+
+/** Whether a Given coupon was handed to this number. */
+const givenToPhone = (offer, phone) => {
+  const ten = tenDigits(phone);
+  return Boolean(ten) && (offer.givenTo || []).some((g) => g.phone === ten);
+};
+
+async function couponFor(rawCode, { spend = 0, use = '', plan = '', phone = '' } = {}) {
   const code = String(rawCode || '').trim().toUpperCase();
   if (!code) return { code: '', valid: false, off: 0, reason: 'Enter a code first.' };
 
@@ -37,6 +46,11 @@ async function couponFor(rawCode, { spend = 0, use = '', plan = '' } = {}) {
   const no = (reason) => ({ code, valid: false, off: 0, reason, offer });
 
   if (offer.status !== 'Live') return no('That code is not running at the moment.');
+  // A coupon Sales hands to particular customers works for those numbers only.
+  if (offer.audience === 'Given') {
+    if (!tenDigits(phone)) return no('Log in with your mobile number to use this coupon.');
+    if (!givenToPhone(offer, phone)) return no('This coupon is not available for your number.');
+  }
   // Whole days: from the start of its first day to the end of its last.
   const dates = require('./offerDays').inDates(offer, now);
   if (dates === 'not-started') return no('That code has not started yet.');
@@ -92,4 +106,4 @@ async function redeemCoupon(rawCode) {
   return res.modifiedCount > 0;
 }
 
-module.exports = { couponFor, redeemCoupon, MONEY_OFF };
+module.exports = { couponFor, redeemCoupon, givenToPhone, tenDigits, MONEY_OFF };

@@ -208,6 +208,107 @@ exports.moveStage = catchAsync(async (req, res) => {
   res.json({ success: true, data: automated.length ? await Lead.findById(lead._id) : lead, automated });
 });
 
+/*
+ * Coupons Sales gives a lead.
+ *
+ * A coupon set to "Only customers Sales gives it to" shows on the website
+ * only for the numbers it was given to, and only works for them. Giving it
+ * here writes the lead's number on the coupon; the customer sees it under
+ * "Offers for you" once they log in on the website with that number.
+ */
+const Offer = require('../models/Offer');
+
+const couponRow = (o, ten) => {
+  const g = (o.givenTo || []).find((x) => x.phone === ten);
+  return {
+    _id: o._id,
+    code: o.code,
+    couponCode: o.couponCode || '',
+    name: o.name,
+    kind: o.kind,
+    value: o.value,
+    maxDiscount: o.maxDiscount,
+    plans: o.plans || [],
+    status: o.status,
+    startsOn: o.startsOn || null,
+    endsOn: o.endsOn || null,
+    ...(g ? { givenAt: g.at, givenByName: g.byName || '' } : {}),
+  };
+};
+
+/** What this lead has been given, and what could still be given. */
+exports.coupons = catchAsync(async (req, res) => {
+  const lead = await Lead.findOne({ _id: req.params.id, ...(await leadScope(req)) }).select('phone');
+  if (!lead) throw ApiError.notFound('Lead not found');
+  const ten = tenDigits(lead.phone);
+
+  const offers = await Offer.find({
+    audience: 'Given',
+    flash: { $ne: true },
+    couponCode: { $nin: [null, ''] },
+    status: { $ne: 'Expired' },
+  })
+    .sort({ createdAt: -1 })
+    .lean();
+
+  const given = offers.filter((o) => (o.givenTo || []).some((g) => g.phone === ten));
+  const available = offers.filter((o) => !given.includes(o) && o.status === 'Live');
+  res.json({
+    success: true,
+    data: { given: given.map((o) => couponRow(o, ten)), available: available.map((o) => couponRow(o, ten)) },
+  });
+});
+
+/** Give a coupon to this lead. */
+exports.giveCoupon = catchAsync(async (req, res) => {
+  const lead = await Lead.findOne({ _id: req.params.id, ...(await leadScope(req)) });
+  if (!lead) throw ApiError.notFound('Lead not found');
+  const ten = tenDigits(lead.phone);
+  if (ten.length !== 10) throw ApiError.badRequest('This lead has no valid mobile number to give a coupon to');
+
+  const offer = await Offer.findById(req.body?.offer);
+  if (!offer || offer.flash || !offer.couponCode) throw ApiError.notFound('Coupon not found');
+  if (offer.audience !== 'Given')
+    throw ApiError.badRequest('That coupon is for everyone already — only "Sales gives it" coupons are given to a lead');
+
+  await Offer.updateOne(
+    { _id: offer._id, 'givenTo.phone': { $ne: ten } },
+    { $push: { givenTo: { phone: ten, lead: lead._id, by: req.user._id, byName: req.user.name, at: new Date() } } },
+  );
+  lead.activities.push({
+    kind: 'note',
+    text: `Coupon ${offer.couponCode} given — shows on the website when they log in with ${lead.phone}`,
+    by: req.user._id,
+    byName: req.user.name,
+  });
+  await lead.save();
+  await record(req, 'update', 'Offer', offer._id, `${offer.couponCode} given to ${lead.code}`);
+
+  res.json({ success: true, message: `${offer.couponCode} given` });
+});
+
+/** Take a coupon back from this lead. */
+exports.takeBackCoupon = catchAsync(async (req, res) => {
+  const lead = await Lead.findOne({ _id: req.params.id, ...(await leadScope(req)) });
+  if (!lead) throw ApiError.notFound('Lead not found');
+  const ten = tenDigits(lead.phone);
+
+  const offer = await Offer.findById(req.params.offer);
+  if (!offer) throw ApiError.notFound('Coupon not found');
+
+  await Offer.updateOne({ _id: offer._id }, { $pull: { givenTo: { phone: ten } } });
+  lead.activities.push({
+    kind: 'note',
+    text: `Coupon ${offer.couponCode} taken back`,
+    by: req.user._id,
+    byName: req.user.name,
+  });
+  await lead.save();
+  await record(req, 'update', 'Offer', offer._id, `${offer.couponCode} taken back from ${lead.code}`);
+
+  res.json({ success: true, message: `${offer.couponCode} taken back` });
+});
+
 /** A call, a message, a note — whatever just happened on this lead. */
 exports.addActivity = catchAsync(async (req, res) => {
   const { kind = 'note', text } = req.body;

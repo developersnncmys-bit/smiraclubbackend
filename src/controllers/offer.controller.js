@@ -3,7 +3,22 @@ const ApiError = require('../helpers/ApiError');
 const catchAsync = require('../helpers/catchAsync');
 const { crud } = require('../helpers/crud');
 
-const base = crud(Offer, { name: 'Offer', searchable: ['name', 'couponCode', 'code'] });
+/**
+ * Who a coupon was given to is changed only from the lead's page (Give /
+ * Take back), never by saving the coupon itself — an edit made from a copy
+ * opened before somebody gave it out must not wipe that out.
+ */
+const withoutGiven = (body = {}) => {
+  const { givenTo, ...rest } = body;
+  return rest;
+};
+
+const base = crud(Offer, {
+  name: 'Offer',
+  searchable: ['name', 'couponCode', 'code'],
+  beforeCreate: (body) => withoutGiven(body),
+  beforeUpdate: (body) => withoutGiven(body),
+});
 
 exports.list = base.list;
 exports.getOne = base.getOne;

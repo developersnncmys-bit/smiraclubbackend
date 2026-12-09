@@ -124,6 +124,8 @@ router.post('/member/rewards/:id/claim', protectMember, c.claimReward);
 router.get('/member/referrals', protectMember, c.memberReferrals);
 router.get('/member/notifications', protectMember, c.memberNotifications);
 router.get('/member/savings', protectMember, c.memberSavings);
+// Coupons Sales gave this member from their lead (shown to them alone).
+router.get('/member/offers', protectMember, c.memberOffers);
 router.post('/member/notifications/read', protectMember, c.readNotifications);
 router.post('/member/refer', protectMember, perPhone, c.referSomeone);
 

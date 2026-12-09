@@ -28,6 +28,27 @@ const offerSchema = new mongoose.Schema(
     status: { type: String, enum: ['Draft', 'Live', 'Paused', 'Expired'], default: 'Draft', index: true },
 
     /**
+     * Who the coupon is for.
+     *
+     * Everyone: listed on the website for any visitor, and any code typed
+     * works. Given: listed only for the customers Sales handed it to from
+     * the lead's page, and refused for any other number — so a code passed
+     * round does not work for somebody it was not given to.
+     */
+    audience: { type: String, enum: ['Everyone', 'Given'], default: 'Everyone' },
+    /** The numbers a Given coupon was handed to (ten digits), and by whom. */
+    givenTo: [
+      {
+        _id: false,
+        phone: { type: String, index: true },
+        lead: { type: mongoose.Schema.Types.ObjectId, ref: 'Lead' },
+        by: { type: mongoose.Schema.Types.ObjectId, ref: 'User' },
+        byName: String,
+        at: { type: Date, default: Date.now },
+      },
+    ],
+
+    /**
      * A flash offer: a partner's own short discount on their own listing.
      *
      * It is an ordinary offer in every other respect, so it shows on the
